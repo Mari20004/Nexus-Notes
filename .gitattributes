@@ -1,0 +1,11 @@
+* text=auto
+*.msi binary
+*.dll binary
+*.ico binary
+*.png binary
+*.ps1 text eol=crlf
+*.cs text eol=crlf
+*.js text eol=lf
+*.mjs text eol=lf
+*.ts text eol=lf
+

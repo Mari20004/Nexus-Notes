@@ -1,68 +1,41 @@
-# Prerequisites
-*.d
-
-# Compiled Object files
-*.slo
-*.lo
-*.o
-*.obj
-
-# Precompiled Headers
-*.gch
-*.pch
-
-# Linker files
-*.ilk
-
-# Debugger Files
-*.pdb
-
-# Compiled Dynamic libraries
-*.so
-*.dylib
-*.dll
-*.so.*
-
-# Fortran module files
-*.mod
-*.smod
-
-# Compiled Static libraries
-*.lai
-*.la
-*.a
-*.lib
-
-# Executables
+# Local builds and development tools
+/dist/
+/node_modules/
+/playwright-report/
+/test-results/
 *.exe
-*.out
-*.app
-
-# Build directories
-[Bb]uild/
-[Bb]uild-*/
-cmake-build-*/
-
-# CMake generated files
-CMakeFiles/
-CMakeCache.txt
-cmake_install.cmake
-Makefile
-install_manifest.txt
-compile_commands.json
-
-# Temporary files
-*.tmp
+*.pdb
 *.log
+*.tmp
+*.cab
+*.msi
+!/release/Nexus-Notes-Setup-x64.msi
+.vscode/
+.idea/
+.env*
+Thumbs.db
+Desktop.ini
+
+# Local data and exports
+*.json
+!/package.json
+!/package-lock.json
+*.zip
+*.sqlite*
+*.db
+*.ldb
+*.pdf
+*.docx
+*.xlsx
+*.csv
 *.bak
-*.swp
+*.pem
+*.key
+**/Profile/
+**/EBWebView/
+**/IndexedDB/
+**/backups/
+**/exports/
+**/attachments/
+**/study*.js
 
-# vcpkg
-vcpkg_installed/
-
-# debug information files
-*.dwo
-
-# test output & cache
-Testing/
-.cache/
