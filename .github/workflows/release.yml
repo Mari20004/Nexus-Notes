@@ -50,6 +50,8 @@ jobs:
       - name: Publish MSI, checksum and per-version updaters
         shell: pwsh
         run: |
+          gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --json isDraft --jq '.isDraft' 2>$null
+          if ($LASTEXITCODE -eq 0) { exit 0 }
           $artifacts = @(Get-ChildItem release-dist -File | Select-Object -ExpandProperty FullName)
           gh release create $env:GITHUB_REF_NAME @artifacts --repo $env:GITHUB_REPOSITORY --verify-tag --latest --generate-notes --title "Nexus Notes $env:GITHUB_REF_NAME"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

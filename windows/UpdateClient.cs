@@ -15,6 +15,11 @@ internal sealed class UpdateClient {
     readonly string digest;
     readonly int size;
 
+    static UpdateClient() {
+        // The framework compiler targets CLR 4, whose default can predate TLS 1.2.
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+    }
+
     UpdateClient(Version version, Asset asset) {
         Version = version;
         url = asset.browser_download_url;
