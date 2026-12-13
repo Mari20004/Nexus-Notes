@@ -1,5 +1,7 @@
+param([string]$OutputDirectory = 'release')
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path $PSScriptRoot -Parent)
+$destination = (New-Item -ItemType Directory -Force -Path $OutputDirectory).FullName
 & ./windows/build.ps1
 $stage = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory -Path $stage | Out-Null
@@ -18,10 +20,9 @@ try {
     } finally { Pop-Location }
     & $tool $package $cabinet
     if ($LASTEXITCODE -ne 0) { throw 'Cannot create MSI' }
-    New-Item -ItemType Directory -Force -Path release | Out-Null
-    Copy-Item -LiteralPath $package -Destination release
+    Copy-Item -LiteralPath $package -Destination $destination
     $checksum = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$checksum  Nexus-Notes-Setup-x64.msi" | Set-Content -Encoding ASCII release/SHA256SUMS.txt
+    "$checksum  Nexus-Notes-Setup-x64.msi" | Set-Content -Encoding ASCII (Join-Path $destination 'SHA256SUMS.txt')
 } finally {
     foreach ($file in @('NexusExe','app.cab','Package.exe','Nexus-Notes-Setup-x64.msi')) {
         [IO.File]::Delete((Join-Path $stage $file))

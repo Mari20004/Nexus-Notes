@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Drawing;
+using System.Diagnostics;
 using System.Threading;
 using System.Reflection;
 using System.Collections.Generic;
@@ -13,7 +14,6 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Nexus Notes")]
 [assembly: AssemblyProduct("Nexus Notes")]
-[assembly: AssemblyVersion("1.4.0.0")]
 
 [ComVisible(true), Guid("4E8A3389-C9D8-4BD2-B6B5-124FEE6CC14D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 public interface IEnvironmentReady {
@@ -242,6 +242,7 @@ public sealed class Nexus : Form,IEnvironmentReady,IControllerReady,IScriptReady
     readonly bool test;
     IntPtr controller,core;
     bool allowClose,closing;
+    string preparedUpdater;
     int attempts;
     readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
     static string report;
@@ -280,7 +281,7 @@ public sealed class Nexus : Form,IEnvironmentReady,IControllerReady,IScriptReady
             catch(Exception err){Fail(err);}
         };
     }
-    void Fail(Exception ex){Failure(ex);allowClose=true;BeginInvoke(new Action(Close));}
+    void Fail(Exception ex){DiscardUpdate();Failure(ex);allowClose=true;BeginInvoke(new Action(Close));}
     int IEnvironmentReady.Invoke(int hr,IntPtr env){
         try{
             Marshal.ThrowExceptionForHR(hr);
@@ -298,8 +299,67 @@ public sealed class Nexus : Form,IEnvironmentReady,IControllerReady,IScriptReady
             Marshal.ThrowExceptionForHR(Method<SetVisible>(obj,4)(obj,1));
             Marshal.ThrowExceptionForHR(Method<Navigate>(core,5)(core,site.Origin+"/?desktop=1"));
             if(test)timer.Start();
+            else ThreadPool.QueueUserWorkItem(_=>CheckUpdates());
         }catch(Exception err){Fail(err);}
         return 0;
+    }
+    void CheckUpdates() {
+        try {
+            var available=UpdateClient.Check();
+            if(available!=null)BeginInvoke(new Action(()=>OfferUpdate(available)));
+        } catch(Exception error) { Debug.WriteLine(error); }
+    }
+    void OfferUpdate(UpdateClient available) {
+        if(closing || IsDisposed) return;
+        if(MessageBox.Show(this,"Доступна версия "+available.Version.ToString(3)+
+            ". Скачать патч, сохранить заметки и перезапустить приложение?",
+            Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question) != DialogResult.Yes) return;
+        ThreadPool.QueueUserWorkItem(_=>{
+            try {
+                var bytes=available.Fetch();
+                BeginInvoke(new Action(()=>PrepareUpdate(bytes)));
+            } catch(Exception error) {
+                Debug.WriteLine(error);
+                try { BeginInvoke(new Action(()=>MessageBox.Show(this,"Не удалось скачать обновление. Повторите попытку при следующем запуске.\n\n"+error.Message,
+                    Text,MessageBoxButtons.OK,MessageBoxIcon.Warning))); }
+                catch(InvalidOperationException) { }
+            }
+        });
+    }
+    void PrepareUpdate(byte[] bytes) {
+        if(closing || IsDisposed) return;
+        string directory=Path.Combine(Path.GetTempPath(),"NexusNotes-Update-"+Guid.NewGuid().ToString("N"));
+        try {
+            Directory.CreateDirectory(directory);
+            preparedUpdater=Path.Combine(directory,"Nexus-Notes-Update-x64.exe");
+            File.WriteAllBytes(preparedUpdater,bytes);
+            Close();
+        } catch(Exception error) {
+            DiscardUpdate();
+            MessageBox.Show(this,error.Message,Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+        }
+    }
+    void DiscardUpdate() {
+        var path=preparedUpdater;
+        preparedUpdater=null;
+        if(path==null)return;
+        try { File.Delete(path);Directory.Delete(Path.GetDirectoryName(path)); }
+        catch(IOException) { }
+        catch(UnauthorizedAccessException) { }
+    }
+    void LaunchUpdate() {
+        if(preparedUpdater==null)return;
+        try {
+            using(var parent=Process.GetCurrentProcess())
+            using(var updater=Process.Start(new ProcessStartInfo(preparedUpdater,
+                "--apply \""+Application.ExecutablePath+"\" "+parent.Id+" "+parent.StartTime.ToUniversalTime().Ticks) {
+                    WorkingDirectory=Path.GetDirectoryName(preparedUpdater),UseShellExecute=false
+                }))
+                if(updater==null)throw new IOException("Не удалось запустить обновление.");
+        } catch(Exception error) {
+            DiscardUpdate();
+            MessageBox.Show(error.Message,"Nexus Notes",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+        }
     }
     void ResizeView(){
         LayoutCaption();
@@ -314,11 +374,21 @@ public sealed class Nexus : Form,IEnvironmentReady,IControllerReady,IScriptReady
     }
     protected override void OnResize(EventArgs e){base.OnResize(e);ResizeView();}
     void Poll(){
-        if(++attempts>55){timer.Stop();Fail(new TimeoutException(test && File.Exists(report)?File.ReadAllText(report):"Приложение не ответило вовремя."));return;}
+        if(++attempts>55){
+            timer.Stop();
+            if(test)Fail(new TimeoutException(File.Exists(report)?File.ReadAllText(report):"Приложение не ответило вовремя."));
+            else{
+                closing=false;
+                DiscardUpdate();
+                MessageBox.Show(this,"Приложение не подтвердило сохранение. Попробуйте ещё раз.",Text);
+            }
+            return;
+        }
         string script=test?"!document.querySelector('[data-title]')?JSON.stringify([location.href,document.readyState,document.body?.innerText?.slice(0,150)]):(document.querySelector('.k-task') && getComputedStyle(document.querySelector('.k-task .editable')).fontSize==='12px' && document.querySelector('.mini [marker-end]') && !document.querySelector('.chips') && document.querySelector('#deadline') && document.querySelector('[data-a=select-start]') ? window.nexusClosing() : 'failed')":"window.nexusClosing ? window.nexusClosing() : 'ready'";
         Method<Execute>(core,29)(core,script,this);
     }
     int IScriptReady.Invoke(int hr,string result){
+        if(!test&&!closing)return 0;
         if(test)File.WriteAllText(report,hr+" "+result);if(result=="\"ready\""){
             timer.Stop();
             if(test){
@@ -351,7 +421,7 @@ public sealed class Nexus : Form,IEnvironmentReady,IControllerReady,IScriptReady
         }else if(result=="\"failed\""){
             timer.Stop();
             if(test)Fail(new Exception("Не пройдена проверка интерфейса."));
-            else{closing=false;MessageBox.Show("Запись не завершена. Скачайте резервную копию в настройках.","Nexus Notes");}
+            else{DiscardUpdate();closing=false;MessageBox.Show("Запись не завершена. Скачайте резервную копию в настройках.","Nexus Notes");}
         }
         return 0;
     }
@@ -369,6 +439,8 @@ public sealed class Nexus : Form,IEnvironmentReady,IControllerReady,IScriptReady
         if(controller!=IntPtr.Zero){Method<ActionCall>(controller,24)(controller);Marshal.Release(controller);}
         if(core!=IntPtr.Zero)Marshal.Release(core);
         site.Stop();
+        if(allowClose)LaunchUpdate();
+        else DiscardUpdate();
         base.OnFormClosed(e);
     }
     [STAThread] static void Main(string[] args){

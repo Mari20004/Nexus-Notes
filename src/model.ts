@@ -65,6 +65,21 @@ export function completed(n:Note){
  return items.length>0&&items.every(b=>b.done===true)
 }
 export function progress(bs:Block[]){const ts=bs.filter(b=>b.kind==='task');return ts.length?Math.round(ts.filter(b=>b.done).length*100/ts.length):null}
+export function folderProgress(w:Workspace){
+ const totals=new Map(w.groups.filter(g=>!g.trash).map(g=>[g.id,{done:0,total:0,parent:g.parentId}]))
+ for(const note of w.notes){
+  if(note.trash||note.archived||!totals.has(note.group))continue
+  const items=tasks(note),done=items.filter(item=>item.done===true).length,seen=new Set<string>()
+  for(let id=note.group; totals.has(id)&&!seen.has(id);){
+   seen.add(id)
+   const count=totals.get(id)!
+   count.done+=done
+   count.total+=items.length
+   id=count.parent
+  }
+ }
+ return new Map([...totals].map(([id,{done,total}])=>[id,total?Math.min(done===total?100:99,Math.round(done*100/total)):0]))
+}
 export function touch(w:Workspace,n:Note){if(!w.history.some(h=>h.note===n.id&&h.time===n.updated)){w.history.unshift({note:n.id,time:n.updated,snapshot:structuredClone(n)});w.history=w.history.filter((h,i,a)=>h.note!==n.id||a.slice(0,i).filter(x=>x.note===n.id).length<40)}n.updated=now()}
 export function cloneBlocks(bs:Block[]){return bs.map(b=>({...structuredClone(b),id:uid()}))}
 const indexes=new WeakMap<Workspace,Map<string,string>>()
@@ -137,7 +152,7 @@ export function treeGraph(w, focus=''){
  const path=focus?new Set(ancestors(w,w.notes.find(n=>n.id===focus)?.group||'').map(g=>g.id)):null
  const nodes=[
   ...w.groups.filter(g=>!g.trash&&(!path||path.has(g.id))).map(g=>({id:g.id,title:g.name,parent:g.parentId,folder:true,color:g.color})),
-  ...w.notes.filter(n=>!n.trash&&(!n.archived||n.id===focus)&&(!focus||n.id===focus)).map(n=>({id:n.id,title:n.title,parent:n.group,folder:false,color:n.color}))
+  ...w.notes.filter(n=>!n.trash&&(!n.archived||n.id===focus)&&(!focus||n.id===focus)).map(n=>({id:n.id,title:n.title,parent:n.group,folder:false,color:n.color,completed:completed(n)}))
  ]
  const ids=new Set(nodes.map(n=>n.id))
  const edges=nodes.filter(n=>ids.has(n.parent)).map(n=>({id:n.id,from:n.parent,to:n.id,directed:true}))

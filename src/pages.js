@@ -26,27 +26,27 @@ export function selectionBar(scope,active){
  return '<div class="selectbar">'+btn('select-end','Отмена','','cancel-select')+
  '<button type="button" class="primary" data-a="bulk" disabled>Действия (<span data-total>0</span>)</button></div>'
 }
-export const noteRow=(n,trash=false)=>`<div class="noterow"><input class="bulkcheck" type="checkbox" data-select="${n.id}" aria-label="Выбрать ${esc(n.title)}"><button data-a="${trash?'restore':'open'}" data-id="${n.id}" class="rowmain">${icon(completed(n)?'circle-check':n.icon)}<span>${esc(n.title)}<small>${completed(n)?'Выполнено · ':''}${esc(tasks(n).filter(b=>b.done).length+' из '+tasks(n).length+' дел')}</small></span></button><span class="rowdate">${esc(n.due||fmt(n.updated))}</span>${trash?btn('purge','Удалить навсегда','trash-2','ib',n.id):btn('notemenu','Действия с заметкой','ellipsis','ib',n.id)}</div>`
+export const noteRow=(n,trash=false,showDeadline=false)=>`<div class="noterow"><input class="bulkcheck" type="checkbox" data-select="${n.id}" aria-label="Выбрать ${esc(n.title)}"><button data-a="${trash?'restore':'open'}" data-id="${n.id}" class="rowmain">${icon(completed(n)?'circle-check':n.icon)}<span><span class="note-row-heading"><span>${esc(n.title)}</span>${showDeadline&&n.due?`<time class="note-due" datetime="${esc(n.due)}" title="Дедлайн">${esc(fmt(n.due+'T12:00:00'))}</time>`:''}</span><small>${completed(n)?'Выполнено · ':''}${esc(tasks(n).filter(b=>b.done).length+' из '+tasks(n).length+' дел')}</small></span></button>${showDeadline?'':`<span class="rowdate">${esc(n.due||fmt(n.updated))}</span>`}${trash?btn('purge','Удалить навсегда','trash-2','ib',n.id):btn('notemenu','Действия с заметкой','ellipsis','ib',n.id)}</div>`
 let virtualRows=null
 export function bindVirtual(root,selected){
  const holder=root.querySelector('[data-virtual-notes]'),scroller=root.querySelector('.mainbody')
  if(!holder||!scroller||!virtualRows)return
- const {notes,trash}=virtualRows,rows=holder.firstElementChild
+ const {notes,trash,showDeadline}=virtualRows,rows=holder.firstElementChild
  let frame=0,last=''
  const update=()=>{frame=0;const top=scroller.getBoundingClientRect().top-holder.getBoundingClientRect().top
  const start=Math.max(0,Math.floor(top/52)-6),end=Math.min(notes.length,Math.max(start+1,Math.ceil((top+scroller.clientHeight)/52)+6))
  const key=start+':'+end;if(last===key)return;last=key
- rows.style.transform='translateY('+(start*52)+'px)';rows.innerHTML=notes.slice(start,end).map(n=>noteRow(n,trash)).join('')
+ rows.style.transform='translateY('+(start*52)+'px)';rows.innerHTML=notes.slice(start,end).map(n=>noteRow(n,trash,showDeadline)).join('')
  for(const el of rows.querySelectorAll('[data-select]'))el.checked=selected.has(el.dataset.select)
  }
  update();scroller.addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(update)},{passive:true})
 }
-function groupedRows(notes,property,trash,layout){
- if(!property&&layout!=='Карточки'&&notes.length>180){virtualRows={notes,trash};return '<div data-virtual-notes style="height:'+(notes.length*52)+'px"><div class="virtualwindow"></div></div>'}
- if(!property)return notes.map(n=>noteRow(n,trash)).join('')
+function groupedRows(notes,property,trash,layout,showDeadline){
+ if(!property&&layout!=='Карточки'&&notes.length>180){virtualRows={notes,trash,showDeadline};return '<div data-virtual-notes style="height:'+(notes.length*52)+'px"><div class="virtualwindow"></div></div>'}
+ if(!property)return notes.map(n=>noteRow(n,trash,showDeadline)).join('')
  const groups=new Map()
  for(const n of notes){const value=n.props.find(p=>p.name===property)?.value||'Без значения';if(!groups.has(value))groups.set(value,[]);groups.get(value).push(n)}
- return [...groups].map(([value,ns])=>'<section><h3>'+esc(value)+'</h3>'+ns.map(n=>noteRow(n,trash)).join('')+'</section>').join('')
+ return [...groups].map(([value,ns])=>'<section><h3>'+esc(value)+'</h3>'+ns.map(n=>noteRow(n,trash,showDeadline)).join('')+'</section>').join('')
 }
 export function collection(w,s){
  const v=s.page,g=w.groups.find(g=>g.id===s.group),active=w.notes.filter(n=>!n.trash&&!n.archived)
@@ -61,7 +61,7 @@ export function collection(w,s){
  const title=v==='root'?w.name:v==='group'?g?.name||'Группа':v==='tag'?'# '+s.tag:v==='virtual'?s.virtualName:nav[v]?.[0]||'Поиск'
  const groupRow=x=>`<div class="noterow"><input class="bulkcheck" type="checkbox" data-select="${x.id}" aria-label="Выбрать группу"><button class="rowmain" data-a="${v==='trash'?'restore':'group'}" data-id="${x.id}">${icon(x.icon)}<span>${esc(x.name)}<small>Группа</small></span></button>${btn(v==='trash'?'purge':'groupmenu','Действия с группой',v==='trash'?'trash-2':'ellipsis','ib',x.id)}</div>`
  const path=v==='group'?'<div class="crumb">'+[btn('nav',w.name,'','crumbbtn','root'),...ancestors(w,s.group).map(a=>btn('group',a.name,'','crumbbtn',a.id))].join(icon('chevron-right',12))+'</div>':''
- return path+head(title,v==='trash'?btn('empty-trash','Очистить корзину','trash-2','secondary'):btn('new','Новая заметка','plus','primary'))+`<div class="controls"><input data-filter="query" placeholder="Фильтр по содержимому" value="${esc(s.query)}"><select data-filter="sort">${['Вручную','Имя','Изменение',...new Set(ns.flatMap(n=>n.props.map(p=>'Свойство · '+p.name)))].map(x=>opt(x,x,s.sort)).join('')}</select><select data-filter="layout">${['Список','Таблица','Карточки'].map(x=>opt(x,x,s.layout)).join('')}</select>${btn('filtermore','Параметры фильтра','sliders-horizontal','ib')}</div><div class="sectionlabel"><span>${gs.length} групп · ${ns.length} заметок ${v==='group'&&progress(ns.flatMap(n=>n.blocks))!==null?' · Выполнено '+progress(ns.flatMap(n=>n.blocks))+'%':''}</span>${selectionBar('list',s.selectMode==='list')}</div>${s.layout==='Таблица'&&ns.length?'<div class="tablehead">Название <span>Дата</span></div>':''}<div class="${s.layout==='Карточки'?'cards':'notelist'}">${gs.map(groupRow).join('')}${groupedRows(s.layout==='Карточки'||s.groupBy?ns.slice(0,s.limit):ns,s.groupBy,v==='trash',s.layout)}</div>${(s.layout==='Карточки'||s.groupBy)&&ns.length>s.limit?btn('more','Показать ещё','plus','secondary'):''}${!ns.length&&!gs.length?empty(v==='trash'?'Корзина пуста':'Здесь пока нет заметок'):''}`
+ return path+head(title,v==='trash'?btn('empty-trash','Очистить корзину','trash-2','secondary'):btn('new','Новая заметка','plus','primary'))+`<div class="controls"><input data-filter="query" placeholder="Фильтр по содержимому" value="${esc(s.query)}"><select data-filter="sort">${['Вручную','Имя','Изменение',...new Set(ns.flatMap(n=>n.props.map(p=>'Свойство · '+p.name)))].map(x=>opt(x,x,s.sort)).join('')}</select><select data-filter="layout">${['Список','Таблица','Карточки'].map(x=>opt(x,x,s.layout)).join('')}</select>${btn('filtermore','Параметры фильтра','sliders-horizontal','ib')}</div><div class="sectionlabel"><span>${gs.length} групп · ${ns.length} заметок ${v==='group'&&progress(ns.flatMap(n=>n.blocks))!==null?' · Выполнено '+progress(ns.flatMap(n=>n.blocks))+'%':''}</span>${selectionBar('list',s.selectMode==='list')}</div>${s.layout==='Таблица'&&ns.length?`<div class="tablehead">Название <span>${v==='group'||v==='root'?'Дедлайн':'Дата'}</span></div>`:''}<div class="${s.layout==='Карточки'?'cards':'notelist'}">${gs.map(groupRow).join('')}${groupedRows(s.layout==='Карточки'||s.groupBy?ns.slice(0,s.limit):ns,s.groupBy,v==='trash',s.layout,v==='group'||v==='root')}</div>${(s.layout==='Карточки'||s.groupBy)&&ns.length>s.limit?btn('more','Показать ещё','plus','secondary'):''}${!ns.length&&!gs.length?empty(v==='trash'?'Корзина пуста':'Здесь пока нет заметок'):''}`
 }
 export function taskRows(w,s){
  const day=dateKey(),rows=w.notes.filter(n=>!n.trash&&!n.archived).flatMap(n=>tasks(n).map(b=>({n,b:b.due?b:{...b,due:n.due}}))).filter(({n,b})=>(!s.taskGroup||ancestors(w,n.group).some(g=>g.id===s.taskGroup)))

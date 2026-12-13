@@ -34,16 +34,18 @@ export function graph(w,current,mini=false){
  }).join('')
  const shapes=nodes.map(node=>{
   const {x,y}=pos(node.id)
-  const fill=node.id===current?.id?'var(--accent)':node.folder?color(node.color):'#78bfae'
+  const fill=node.folder?color(node.color):node.completed?'var(--graph-complete)':'var(--graph-pending)'
+  const state=node.folder?'':node.completed?' · Выполнено':' · Не выполнено'
+  const ring=node.id===current?.id?'<circle r="10" fill="none" stroke="var(--accent)" stroke-width="1.5"/>':''
   const dim=!mini&&((s.selected&&!near.has(node.id))||!node.title.toLowerCase().includes(s.search.toLowerCase()))
   const limit=mini?29:22
   const label=node.title.length>limit?node.title.slice(0,limit-1)+'…':node.title
   const shape=node.folder?'<rect x="-7" y="-7" width="14" height="14" rx="3"/>':'<circle r="6"/>'
-  return `<g class="node" data-node="${node.id}" tabindex="0" role="button" aria-label="${esc(node.title)}" opacity="${dim?.24:1}" transform="translate(${x} ${y})"><title>${esc(node.title)}</title><g fill="${fill}">${shape}</g><text x="${mini?19:0}" y="${mini?4:23}" text-anchor="${mini?'start':'middle'}" fill="var(--text)" font-size="12">${esc(label)}</text></g>`
+  return `<g class="node" data-node="${node.id}" tabindex="0" role="button" aria-label="${esc(node.title+state)}" opacity="${dim?.24:1}" transform="translate(${x} ${y})"><title>${esc(node.title+state)}</title>${ring}<g fill="${fill}">${shape}</g><text x="${mini?19:0}" y="${mini?4:23}" text-anchor="${mini?'start':'middle'}" fill="var(--text)" font-size="12">${esc(label)}</text></g>`
  }).join('')
  const svg=`<svg class="graphsvg ${mini?'mini':'large'}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Дерево папок"><defs><marker id="arrow${mini}" markerWidth="10" markerHeight="10" refX="16" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1L8 5L1 9" fill="none" stroke="var(--muted)" stroke-width="1.6"/></marker></defs><g class="plot" transform="translate(${mini?0:s.pan[0]} ${mini?0:s.pan[1]}) scale(${mini?1:s.zoom})">${lines}${shapes}</g></svg>`
  if(mini)return svg
- return `<div class="pagehead"><h1>Граф папок</h1></div><div class="graphcontrols"><select data-graph="mode">${['Все папки',...(current?['Путь к заметке']:[])].map(x=>opt(x,x,s.mode)).join('')}</select><input data-graph="search" placeholder="Найти папку или заметку" value="${esc(s.search)}">${btn('focus','Режим концентрации','maximize-2','ib')}</div><div class="graphboard">${svg}<div class="graphzoom">${btn('zoom-out','Уменьшить','minus','ib')}<span data-zoom-value>${Math.round(s.zoom*100)}%</span>${btn('zoom-in','Увеличить','plus','ib')}${btn('layout','Авторасстановка','crosshair','ib')}</div></div><small>Два пальца — перемещение · Щипок или Ctrl + колесо — масштаб · Двойной щелчок — открыть</small>`
+ return `<div class="pagehead"><h1>Граф папок</h1></div><div class="graphcontrols"><select data-graph="mode">${['Все папки',...(current?['Путь к заметке']:[])].map(x=>opt(x,x,s.mode)).join('')}</select><input data-graph="search" placeholder="Найти папку или заметку" value="${esc(s.search)}">${btn('focus','Режим концентрации','maximize-2','ib')}</div><div class="graphboard">${svg}<div class="graphzoom">${btn('zoom-out','Уменьшить','minus','ib')}<span data-zoom-value>${Math.round(s.zoom*100)}%</span>${btn('zoom-in','Увеличить','plus','ib')}${btn('layout','Авторасстановка','crosshair','ib')}</div></div><div class="graph-legend"><span>Выполнено</span><span>Не выполнено</span></div><small>Два пальца — перемещение · Щипок или Ctrl + колесо — масштаб · Двойной щелчок — открыть</small>`
 }
 
 export function bindGraph(root,w,refresh,save,open){
